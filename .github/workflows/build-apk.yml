@@ -1,0 +1,103 @@
+name: Build onlyColour APK
+
+on:
+  push:
+    branches: [ master ]
+    paths:
+      - '.github/workflows/build-apk.yml'
+      - 'V2rayNG/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout onlyColour
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Brand app and generate launcher icons
+        working-directory: V2rayNG
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('app/src/main/res/values/strings.xml')
+          s = p.read_text(encoding='utf-8')
+          import re
+          s, n = re.subn(r'(<string name="app_name"[^>]*>).*?(</string>)', r'\1onlyColour\2', s, count=1)
+          if n != 1:
+              raise SystemExit('Could not locate app_name in strings.xml')
+          p.write_text(s, encoding='utf-8')
+          PY
+          cat > /tmp/onlycolour.svg <<'SVG'
+          <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+            <defs>
+              <radialGradient id="bg"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#f4f1f8"/></radialGradient>
+              <linearGradient id="petal" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#ff4f9a"/><stop offset=".22" stop-color="#ffb84d"/>
+                <stop offset=".43" stop-color="#f7e85b"/><stop offset=".62" stop-color="#4bd6a0"/>
+                <stop offset=".82" stop-color="#4b9dff"/><stop offset="1" stop-color="#a46bfa"/>
+              </linearGradient>
+              <filter id="soft"><feGaussianBlur stdDeviation="7"/></filter>
+            </defs>
+            <circle cx="256" cy="256" r="244" fill="url(#bg)"/>
+            <g transform="translate(256 256)" opacity=".28" filter="url(#soft)" fill="url(#petal)">
+              <ellipse rx="78" ry="150" transform="rotate(0) translate(0 -63)"/>
+              <ellipse rx="78" ry="150" transform="rotate(60) translate(0 -63)"/>
+              <ellipse rx="78" ry="150" transform="rotate(120) translate(0 -63)"/>
+              <ellipse rx="78" ry="150" transform="rotate(180) translate(0 -63)"/>
+              <ellipse rx="78" ry="150" transform="rotate(240) translate(0 -63)"/>
+              <ellipse rx="78" ry="150" transform="rotate(300) translate(0 -63)"/>
+            </g>
+            <g transform="translate(256 256)" fill="url(#petal)" stroke="#fff" stroke-opacity=".45" stroke-width="3">
+              <path d="M0 0 C-65 -34 -104 -151 -36 -185 C34 -220 88 -111 0 0Z" transform="rotate(0)"/>
+              <path d="M0 0 C-65 -34 -104 -151 -36 -185 C34 -220 88 -111 0 0Z" transform="rotate(60)"/>
+              <path d="M0 0 C-65 -34 -104 -151 -36 -185 C34 -220 88 -111 0 0Z" transform="rotate(120)"/>
+              <path d="M0 0 C-65 -34 -104 -151 -36 -185 C34 -220 88 -111 0 0Z" transform="rotate(180)"/>
+              <path d="M0 0 C-65 -34 -104 -151 -36 -185 C34 -220 88 -111 0 0Z" transform="rotate(240)"/>
+              <path d="M0 0 C-65 -34 -104 -151 -36 -185 C34 -220 88 -111 0 0Z" transform="rotate(300)"/>
+              <path d="M-10 5 C-70 -50 -26 -106 16 -92 C55 -78 37 -24 0 0 C54 -3 83 43 47 73 C11 103 -30 55 -10 5Z" fill="#fff" fill-opacity=".34" stroke="none"/>
+            </g>
+          </svg>
+          SVG
+          sudo apt-get update
+          sudo apt-get install -y imagemagick
+          for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            case "$density" in
+              mdpi) size=48 ;;
+              hdpi) size=72 ;;
+              xhdpi) size=96 ;;
+              xxhdpi) size=144 ;;
+              xxxhdpi) size=192 ;;
+            esac
+            dir="app/src/main/res/mipmap-$density"
+            mkdir -p "$dir"
+            convert /tmp/onlycolour.svg -resize ${size}x${size} "$dir/ic_launcher.png"
+            convert /tmp/onlycolour.svg -resize ${size}x${size} "$dir/ic_launcher_round.png"
+            convert /tmp/onlycolour.svg -resize ${size}x${size} "$dir/ic_launcher_foreground.png"
+          done
+          convert /tmp/onlycolour.svg -resize 512x512 app/src/main/ic_launcher-web.png
+
+      - name: Build Play Store release APK
+        working-directory: V2rayNG
+        run: ./gradlew --no-daemon assemblePlaystoreRelease
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: onlyColour-2.4.3-release
+          path: V2rayNG/app/build/outputs/apk/playstore/release/*.apk
+          if-no-files-found: error
+          retention-days: 30
