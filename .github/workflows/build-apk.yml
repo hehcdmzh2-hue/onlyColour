@@ -90,14 +90,14 @@ jobs:
           done
           convert /tmp/onlycolour.svg -resize 512x512 app/src/main/ic_launcher-web.png
 
-      - name: Build Play Store release APK
+      - name: Build Play Store debug APK
         working-directory: V2rayNG
-        run: ./gradlew --no-daemon assemblePlaystoreRelease
+        run: ./gradlew --no-daemon assemblePlaystoreDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: onlyColour-2.4.3-release
-          path: V2rayNG/app/build/outputs/apk/playstore/release/*.apk
+          name: onlyColour-2.4.3-debug
+          path: V2rayNG/app/build/outputs/apk/playstore/debug/*.apk
           if-no-files-found: error
           retention-days: 30
